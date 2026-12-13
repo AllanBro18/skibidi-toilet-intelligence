@@ -1,0 +1,7 @@
+[wokwi]
+version = 1
+# Paths below are used only if running Wokwi for VS Code / wokwi-cli with a local build.
+# For Wokwi Web (wokwi.com), upload sketch.ino, config.h, session_detector.h,
+# secrets.h, diagram.json, and libraries.txt directly.
+firmware = "build/sketch.ino.bin"
+elf = "build/sketch.ino.elf"
