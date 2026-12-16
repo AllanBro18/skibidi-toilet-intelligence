@@ -90,7 +90,8 @@ void build_topics_and_id() {
 }
 
 void maintain_wifi(uint32_t now_ms) {
-  if (WiFi.status() == WL_CONNECTED) {
+  const wl_status_t status = WiFi.status();
+  if (status == WL_CONNECTED) {
     if (!g_ntp_configured) {
       configTime(config::TZ_OFFSET_SEC, config::DST_OFFSET_SEC,
                  "pool.ntp.org", "time.nist.gov");
@@ -109,9 +110,13 @@ void maintain_wifi(uint32_t now_ms) {
     return;
   }
 
-  if (now_ms - g_last_wifi_attempt_ms >= 5000UL) {
+  // Avoid interrupting an in-progress DHCP/association handshake; only re-call WiFi.begin() every 20s.
+  if (now_ms - g_last_wifi_attempt_ms >= 20000UL) {
     g_last_wifi_attempt_ms = now_ms;
-    Serial.println("[WiFi] Connecting to Wokwi-GUEST...");
+    Serial.print("[WiFi] Still waiting (status=");
+    Serial.print(static_cast<int>(status));
+    Serial.println("), retrying Wokwi-GUEST...");
+    WiFi.disconnect(false);
     WiFi.begin(config::WIFI_SSID, config::WIFI_PASSWORD, config::WIFI_CHANNEL);
   }
 }

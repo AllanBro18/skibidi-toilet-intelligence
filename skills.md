@@ -1,6 +1,6 @@
 ---
 name: toilet-iot-monitor
-description: Build and maintain an IoT system that logs toilet-seating sessions (frequency and duration), developed entirely in the Wokwi ESP32 simulator (no physical hardware). Covers ESP32 firmware in Wokwi, MQTT over a public broker, the Telegraf/InfluxDB/Grafana stack in Docker, a synthetic data generator, anomaly detection on session data, and accuracy evaluation. Use this skill whenever the task touches Wokwi, diagram.json, ESP32 firmware, MQTT topics or payloads, docker-compose, session-detection logic, synthetic data, anomaly detection, or evaluation in this repo, even if the user does not mention the project name.
+description: Build and maintain an IoT system that logs toilet-seating sessions (frequency and duration), developed entirely in the Wokwi ESP32 simulator (no physical hardware). Covers ESP32 firmware in Wokwi, MQTT over a public broker, a lightweight Python MQTT-to-CSV logger, a synthetic data generator, anomaly detection on session data, and accuracy evaluation. Use this skill whenever the task touches Wokwi, diagram.json, ESP32 firmware, MQTT topics or payloads, mqtt_logger, session-detection logic, synthetic data, anomaly detection, or evaluation in this repo, even if the user does not mention the project name.
 ---
 
 # Toilet IoT Monitor: Agent Skills
@@ -23,9 +23,9 @@ University IoT project, theme: **quality of life**. The system logs how often an
  public MQTT broker (broker.hivemq.com:1883)
         ^  (outbound subscribe)
         |
-[Docker on laptop: Telegraf -> InfluxDB -> Grafana]   [Python analytics]
-        ^
-        |  (synthetic generator writes the same schema)
+[Python mqtt_logger.py] ---> [CSV files in /data] <--- [Python analytics]
+                                    ^
+                                    |  (synthetic generator writes the same schema)
 ```
 
 | Layer | Choice | Notes |
@@ -35,18 +35,18 @@ University IoT project, theme: **quality of life**. The system logs how often an
 | Secondary sensor | Pushbutton as "pressure plate" | Held = seat occupied; state machine requires agreement |
 | Time | NTP via `configTime` | No RTC; the simulated device has internet access |
 | Transport | MQTT over public broker, QoS 1 | The local Mosquitto cannot be reached from Wokwi without the paid Private Gateway |
-| Storage | InfluxDB | |
-| Visualisation | Grafana | |
+| Storage | Local CSV files (`/data`) | No Docker/database required for demo |
+| Visualisation | HiveMQ WebSocket client + Python outputs | Optional; live MQTT inspection in browser |
 | Analytics | Python (pandas, scikit-learn) | |
-| Deployment | Docker Compose on the laptop | Telegraf connects outbound to the public broker |
+| Deployment | Wokwi Web + local Python (`uv` / `pip`) | Runs directly on laptop |
 
-If the user later gets real hardware, a local Mosquitto can be added as an optional compose profile. Do not build it now.
+If the user later wants a full time-series database + dashboard, a Docker Telegraf/InfluxDB/Grafana stack can be added. Do not build it now.
 
 ## 3. Repository layout
 
 ```
 /firmware        Wokwi project: sketch.ino, diagram.json, wokwi.toml, libraries.txt
-/server          docker-compose.yml, telegraf/, grafana/, .env.example
+/scripts         init_env.py, mqtt_logger.py, .env.example
 /analytics       baseline.py, anomaly.py, evaluate.py, synthetic/generate.py
 /docs            architecture, scenarios, test-protocol.md, limitations.md
 /data            synthetic and evaluation data (generated, no real personal data)
@@ -96,15 +96,13 @@ The broker is public, so anyone can read it.
 
 - `source` is `wokwi` for live simulation and `synthetic` for generated data.
 - Never put personal identifiers or real data in payloads or topics.
-- Do not change field names without updating firmware, Telegraf config, synthetic generator, analytics, and this file together.
+- Do not change field names without updating firmware, MQTT logger, synthetic generator, analytics, and this file together.
 
-### 4.3 Server stack
+### 4.3 Local MQTT capture & storage
 
-- `docker-compose.yml` with Telegraf, InfluxDB, Grafana. Pin image versions; no `latest`.
-- Telegraf `mqtt_consumer` subscribes to `tcp://broker.hivemq.com:1883` with the random topic prefix from `.env` and writes measurement `session`: tags `device`, `source`; fields `duration_s`, `confidence`, `truncated`.
-- Secrets and the topic prefix live in `.env` (git-ignored); provide `.env.example`.
-- Provision Grafana datasource and dashboards from files so `docker compose up` is reproducible.
-- Dashboard panels: sessions per day, average duration, hour-of-day heatmap, 7-day trend, device online/offline, filter by `source`.
+- `scripts/mqtt_logger.py` subscribes outbound to `broker.hivemq.com:1883` (`QoS 1`) on `toilet/<prefix>/+/session` and `toilet/<prefix>/+/status` using the topic prefix from `.env`.
+- Writes received sessions to `data/wokwi_sessions.csv` with the exact schema from 4.2 (`device`, `start`, `duration_s`, `confidence`, `truncated`, `source`, `fw`) and prints live online/offline LWT updates.
+- Secrets and the topic prefix live in `.env` / `firmware/secrets.h` (git-ignored); provide `.env.example` / `firmware/secrets.example.h`.
 
 ### 4.4 Analytics
 
@@ -118,7 +116,7 @@ The broker is public, so anyone can read it.
 
 Wokwi runs in roughly real time, so weeks of data must be generated.
 
-- Location: `/analytics/synthetic/generate.py`. CLI arguments: `--days`, `--seed`, `--anomaly-plan`, `--out csv|influx|mqtt`.
+- Location: `/analytics/synthetic/generate.py`. CLI arguments: `--days`, `--seed`, `--anomaly-plan`, `--out csv|mqtt`.
 - Normal pattern (all values are **configurable simulation defaults, not clinical values**): 1 to 3 sessions per day with a morning peak, durations drawn from a log-normal distribution around a few minutes, small day-to-day variation.
 - Anomaly injection with labels, for example: frequency spike for several days, frequency drop, a run of unusually long sessions, a day with no sessions, a sensor-fault burst (many very short sessions).
 - Always write ground-truth labels to a separate CSV (`date`, `anomaly_type`) so detection can be scored.
@@ -153,17 +151,18 @@ Two separate evaluations; report both and do not blur them.
 - Small runnable steps, in this order:
   1. Wokwi project: HC-SR04 + button, state machine, serial output
   2. WiFi + NTP + publish to the public broker (check with an MQTT web client)
-  3. Docker stack: Telegraf, InfluxDB, Grafana showing live sessions
+  3. Local MQTT-to-CSV logger (`scripts/mqtt_logger.py`) capturing live Wokwi sessions to `data/wokwi_sessions.csv`
   4. Synthetic generator + analytics baseline and anomaly detection
   5. Evaluation scripts and limitations doc
 - Prefer simple, well-documented solutions; this is a student project that must be explained in a report and demo.
 - Do not invent part names, libraries, or Wokwi features. If unsure, check the Wokwi docs or parts list, or ask the user.
-- Unit-test the state-machine logic on the host with simulated readings where practical.
+- Unit-test the state-machine rules and analytics in `pytest` (and C++ host tests when a compiler/Docker is available).
 
 ## 8. Definition of done
 
 - Wokwi project runs and publishes a session event when the slider/button simulate a visit.
-- `docker compose up` brings up the stack and the live event appears in Grafana.
-- `generate.py --days 60 --seed 1` produces data and labels that load into InfluxDB.
+- `scripts/mqtt_logger.py` (or HiveMQ WebSocket client) captures live Wokwi session events into `data/wokwi_sessions.csv`.
+- `generate.py --days 60 --seed 1` produces synthetic session CSVs and ground-truth labels in `/data`.
+- `baseline.py` and `anomaly.py` detect baseline deviations without medical claims.
 - `evaluate.py` prints precision, recall, and F1 for both evaluations.
 - README explains how to open the Wokwi project, set the topic prefix, and run each part; `limitations.md` is complete.

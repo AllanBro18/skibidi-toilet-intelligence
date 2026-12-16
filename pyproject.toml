@@ -1,11 +1,10 @@
 [project]
 name = "toilet-iot-monitor"
 version = "0.1.0"
-description = "Simulation-only toilet-seating pattern monitor (Wokwi ESP32 + Telegraf/InfluxDB/Grafana + Python analytics)"
+description = "Simulation-only toilet-seating pattern monitor (Wokwi ESP32 + MQTT + Python analytics)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "influxdb-client>=1.45.0",
     "numpy>=2.0.0",
     "paho-mqtt>=2.1.0",
     "pandas>=2.2.0",
