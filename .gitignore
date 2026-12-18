@@ -1,7 +1,13 @@
 # Secrets and generated env
-server/.env
 .env
 firmware/secrets.h
+nodered/flows.json
+nodered/flows_cred.json
+nodered/.config.*
+nodered/lib/
+nodered/node_modules/
+nodered/package.json
+nodered/package-lock.json
 
 # Generated data and analytics outputs
 data/*.csv

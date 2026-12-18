@@ -14,13 +14,20 @@ uv sync
 This generates a shared random `MQTT_TOPIC_PREFIX` in `.env` and `firmware/secrets.h` (both git-ignored).
 
 ### 2. Run the Wokwi ESP32 Simulation
-1. Start the local MQTT logger (optional, saves live Wokwi sessions to `data/wokwi_sessions.csv`):
-   ```powershell
-   .venv\Scripts\python.exe scripts/mqtt_logger.py
-   ```
+1. Start **either** the Python MQTT logger **or** Node-RED (optional, both save live Wokwi sessions to `data/wokwi_sessions.csv`):
+   - **Option A — Python logger:**
+     ```powershell
+     .venv\Scripts\python.exe scripts/mqtt_logger.py
+     ```
+   - **Option B — Node-RED flow + live web view:**
+     ```powershell
+     npx node-red -u nodered
+     ```
+     Then open Node-RED editor at `http://localhost:1880` and the live status page at `http://localhost:1880/toilet-monitor`.
 2. Open [Wokwi](https://wokwi.com/) → **New Project** → **ESP32** and upload all files from `firmware/`:
    - `sketch.ino`, `config.h`, `session_detector.h`, `secrets.h`, `diagram.json`, `libraries.txt`
 3. Start the simulation. In `DEMO_MODE` (enabled by default in `firmware/config.h`):
+   - Click `pir1` → **Simulate Motion** (opens a 30 s room-entry window).
    - Set `ultrasonic1` **< 40 cm** and hold **Spacebar** (`btn1`) for **≥ 3 s**, then release for **≥ 1 s**.
    - Watch the QoS 1 JSON session appear in `scripts/mqtt_logger.py` (or the [HiveMQ WebSocket Client](https://www.hivemq.com/demos/websocket-client/) subscribed to `toilet/<prefix>/toilet-01/#`).
 

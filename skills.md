@@ -17,7 +17,7 @@ University IoT project, theme: **quality of life**. The system logs how often an
 ## 2. Architecture
 
 ```
-[Wokwi: ESP32 + HC-SR04 + button]
+[Wokwi: ESP32 + HC-SR04 + button + PIR]
         |  WiFi "Wokwi-GUEST"
         v
  public MQTT broker (broker.hivemq.com:1883)
@@ -33,6 +33,7 @@ University IoT project, theme: **quality of life**. The system logs how often an
 | MCU | ESP32 DevKit (Wokwi) | Arduino framework |
 | Primary sensor | HC-SR04 ultrasonic | Distance slider in Wokwi: below threshold = seated. A VL53L0X may exist in Wokwi's parts list; verify before using |
 | Secondary sensor | Pushbutton as "pressure plate" | Held = seat occupied; state machine requires agreement |
+| Room-entry sensor | PIR motion (`wokwi-pir-motion-sensor`) | Confirms room entry within a configurable window before `IDLE -> SEATED` (does not require continuous motion while seated) |
 | Time | NTP via `configTime` | No RTC; the simulated device has internet access |
 | Transport | MQTT over public broker, QoS 1 | The local Mosquitto cannot be reached from Wokwi without the paid Private Gateway |
 | Storage | Local CSV files (`/data`) | No Docker/database required for demo |
@@ -62,7 +63,7 @@ State machine on the device; never stream raw readings.
 IDLE -> SEATED -> IDLE
 ```
 
-- "Occupied" = HC-SR04 distance below `OCCUPIED_CM` (default 40) AND button held (if the secondary sensor is enabled in `config.h`).
+- "Occupied" = HC-SR04 distance below `OCCUPIED_CM` (default 40) AND button held (if the secondary sensor is enabled in `config.h`), gated on entry by recent PIR room motion (`REQUIRE_PIR_ON_ENTRY` in `config.h`, latched for `PIR_ENTRY_WINDOW_MS` so sitting still does not terminate a session).
 - Enter SEATED after occupied holds for the debounce time; leave after not-occupied holds for the debounce time.
 - Production defaults: debounce in 3 s, out 5 s, minimum session 20 s, maximum 60 min (flag `truncated`).
 - **Demo mode** (`#define DEMO_MODE`): debounce 1 s, minimum session 3 s, so the simulation is quick to exercise. Print the active mode at boot.

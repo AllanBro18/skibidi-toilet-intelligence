@@ -13,6 +13,8 @@ ENV_EXAMPLE = ROOT_DIR / ".env.example"
 ENV_TARGET = ROOT_DIR / ".env"
 SECRETS_EXAMPLE = ROOT_DIR / "firmware" / "secrets.example.h"
 SECRETS_TARGET = ROOT_DIR / "firmware" / "secrets.h"
+NODERED_EXAMPLE = ROOT_DIR / "nodered" / "flows.example.json"
+NODERED_TARGET = ROOT_DIR / "nodered" / "flows.json"
 
 
 def init_environment(force: bool = False) -> None:
@@ -46,6 +48,16 @@ def init_environment(force: bool = False) -> None:
             encoding="utf-8",
         )
         print(f"Created {SECRETS_TARGET} (MQTT_TOPIC_PREFIX={active_prefix})")
+
+    if NODERED_TARGET.exists() and not force:
+        print(f"Skipping {NODERED_TARGET} (already exists; pass --force to overwrite).")
+    elif NODERED_EXAMPLE.exists():
+        template = NODERED_EXAMPLE.read_text(encoding="utf-8")
+        NODERED_TARGET.write_text(
+            template.replace("REPLACE_WITH_RANDOM_PREFIX", active_prefix),
+            encoding="utf-8",
+        )
+        print(f"Created {NODERED_TARGET}")
 
     print("\nNext for Wokwi Web:")
     print("  Upload firmware/secrets.h as a tab alongside sketch.ino, config.h, session_detector.h, diagram.json, libraries.txt.")

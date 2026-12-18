@@ -110,13 +110,11 @@ void maintain_wifi(uint32_t now_ms) {
     return;
   }
 
-  // Avoid interrupting an in-progress DHCP/association handshake; only re-call WiFi.begin() every 20s.
-  if (now_ms - g_last_wifi_attempt_ms >= 20000UL) {
+  if (now_ms - g_last_wifi_attempt_ms >= 30000UL) {
     g_last_wifi_attempt_ms = now_ms;
     Serial.print("[WiFi] Still waiting (status=");
     Serial.print(static_cast<int>(status));
     Serial.println("), retrying Wokwi-GUEST...");
-    WiFi.disconnect(false);
     WiFi.begin(config::WIFI_SSID, config::WIFI_PASSWORD, config::WIFI_CHANNEL);
   }
 }
@@ -275,6 +273,7 @@ void setup() {
   Serial.println("=========================================");
 
   WiFi.mode(WIFI_STA);
+  delay(100);
   WiFi.begin(config::WIFI_SSID, config::WIFI_PASSWORD, config::WIFI_CHANNEL);
   g_last_wifi_attempt_ms = millis();
 }
@@ -285,4 +284,5 @@ void loop() {
   maintain_wifi(now_ms);
   maintain_mqtt(now_ms);
   flush_pending_sessions();
+  delay(10);
 }
