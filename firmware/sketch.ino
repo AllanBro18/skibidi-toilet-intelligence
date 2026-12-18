@@ -18,6 +18,9 @@ toilet_iot::SessionDetector g_detector([]() {
   toilet_iot::DetectorConfig cfg;
   cfg.occupied_cm = config::OCCUPIED_CM;
   cfg.use_secondary_sensor = config::USE_SECONDARY_SENSOR;
+  cfg.use_pir_sensor = config::USE_PIR_SENSOR;
+  cfg.require_pir_on_entry = config::REQUIRE_PIR_ON_ENTRY;
+  cfg.pir_entry_window_ms = config::PIR_ENTRY_WINDOW_MS;
   cfg.debounce_in_ms = config::DEBOUNCE_IN_MS;
   cfg.debounce_out_ms = config::DEBOUNCE_OUT_MS;
   cfg.min_session_ms = config::MIN_SESSION_MS;
@@ -38,6 +41,7 @@ uint32_t g_last_mqtt_attempt_ms = 0;
 uint32_t g_mqtt_backoff_ms = 2000;
 bool g_ntp_configured = false;
 bool g_ntp_logged = false;
+bool g_prev_pir_high = false;
 
 float read_ultrasonic_cm(bool& valid) {
   digitalWrite(config::PIN_TRIG, LOW);
@@ -218,8 +222,16 @@ void sample_sensors(uint32_t now_ms) {
   bool dist_valid = false;
   const float dist_cm = read_ultrasonic_cm(dist_valid);
   const bool button_pressed = (digitalRead(config::PIN_BUTTON) == LOW);
+  const bool pir_motion = config::USE_PIR_SENSOR && (digitalRead(config::PIN_PIR) == HIGH);
 
-  const auto res = g_detector.update(now_ms, dist_cm, dist_valid, button_pressed);
+  if (pir_motion && !g_prev_pir_high) {
+    Serial.print("[PIR] Motion detected (room-entry window ");
+    Serial.print(config::PIR_ENTRY_WINDOW_MS / 1000UL);
+    Serial.println("s)");
+  }
+  g_prev_pir_high = pir_motion;
+
+  const auto res = g_detector.update(now_ms, dist_cm, dist_valid, button_pressed, pir_motion);
 
   if (res.state_changed) {
     const char* state_name =
@@ -232,6 +244,8 @@ void sample_sensors(uint32_t now_ms) {
     Serial.print(dist_valid ? dist_cm : -1.0f, 1);
     Serial.print("cm, btn=");
     Serial.print(button_pressed ? "PRESSED" : "RELEASED");
+    Serial.print(", pir=");
+    Serial.print(g_detector.pir_entry_active(now_ms) ? "ACTIVE" : "IDLE");
     Serial.println(")");
   }
 
@@ -255,6 +269,7 @@ void setup() {
   pinMode(config::PIN_TRIG, OUTPUT);
   pinMode(config::PIN_ECHO, INPUT);
   pinMode(config::PIN_BUTTON, INPUT_PULLUP);
+  pinMode(config::PIN_PIR, INPUT);
   digitalWrite(config::PIN_TRIG, LOW);
 
   build_topics_and_id();

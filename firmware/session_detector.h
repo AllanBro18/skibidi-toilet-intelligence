@@ -11,6 +11,9 @@ namespace toilet_iot {
 struct DetectorConfig {
   float occupied_cm = 40.0f;
   bool use_secondary_sensor = true;
+  bool use_pir_sensor = false;
+  bool require_pir_on_entry = false;
+  uint32_t pir_entry_window_ms = 30000;
   uint32_t debounce_in_ms = 1000;
   uint32_t debounce_out_ms = 1000;
   uint32_t min_session_ms = 3000;
@@ -79,9 +82,17 @@ class SessionDetector {
 
   State state() const { return state_; }
   bool ultrasonic_occupied() const { return ultrasonic_occupied_; }
+  bool pir_entry_active(uint32_t now_ms) const {
+    return has_pir_motion_ && (now_ms - last_pir_motion_ms_) <= cfg_.pir_entry_window_ms;
+  }
   float filtered_distance_cm() const { return filter_.empty() ? -1.0f : filter_.median(); }
 
-  StepResult update(uint32_t now_ms, float distance_cm, bool distance_valid, bool button_pressed) {
+  StepResult update(
+      uint32_t now_ms,
+      float distance_cm,
+      bool distance_valid,
+      bool button_pressed,
+      bool pir_motion = true) {
     StepResult result{};
     const bool valid_reading = distance_valid && std::isfinite(distance_cm) && distance_cm > 0.0f;
 
@@ -96,6 +107,11 @@ class SessionDetector {
       }
     }
 
+    if (cfg_.use_pir_sensor && pir_motion) {
+      has_pir_motion_ = true;
+      last_pir_motion_ms_ = now_ms;
+    }
+
     if (state_ == State::SEATED) {
       ++total_samples_;
       if (valid_reading) {
@@ -103,17 +119,17 @@ class SessionDetector {
       }
     }
 
-    const bool occupied = ultrasonic_occupied_ && (!cfg_.use_secondary_sensor || button_pressed);
+    const bool seat_occupied = ultrasonic_occupied_ && (!cfg_.use_secondary_sensor || button_pressed);
 
     switch (state_) {
       case State::IDLE:
-        handle_idle(now_ms, occupied, valid_reading, result);
+        handle_idle(now_ms, seat_occupied, valid_reading, result);
         break;
       case State::SEATED:
-        handle_seated(now_ms, occupied, result);
+        handle_seated(now_ms, seat_occupied, result);
         break;
       case State::WAIT_CLEAR:
-        handle_wait_clear(now_ms, occupied, result);
+        handle_wait_clear(now_ms, seat_occupied, result);
         break;
     }
 
@@ -127,6 +143,10 @@ class SessionDetector {
   bool ultrasonic_occupied_ = false;
   size_t consecutive_timeouts_ = 0;
 
+  bool has_pir_motion_ = false;
+  uint32_t last_pir_motion_ms_ = 0;
+  bool session_pir_confirmed_ = false;
+
   bool in_pending_ = false;
   uint32_t in_onset_ms_ = 0;
   bool out_pending_ = false;
@@ -136,8 +156,9 @@ class SessionDetector {
   uint32_t valid_samples_ = 0;
   uint32_t total_samples_ = 0;
 
-  void handle_idle(uint32_t now_ms, bool occupied, bool valid_reading, StepResult& result) {
-    if (!occupied) {
+  void handle_idle(uint32_t now_ms, bool seat_occupied, bool valid_reading, StepResult& result) {
+    const bool pir_ok = !cfg_.use_pir_sensor || !cfg_.require_pir_on_entry || pir_entry_active(now_ms);
+    if (!seat_occupied || !pir_ok) {
       in_pending_ = false;
       return;
     }
@@ -148,6 +169,7 @@ class SessionDetector {
     if ((now_ms - in_onset_ms_) >= cfg_.debounce_in_ms) {
       state_ = State::SEATED;
       session_start_ms_ = in_onset_ms_;
+      session_pir_confirmed_ = (!cfg_.use_pir_sensor) || pir_entry_active(now_ms);
       in_pending_ = false;
       out_pending_ = false;
       total_samples_ = 1;
@@ -213,7 +235,10 @@ class SessionDetector {
   }
 
   float compute_confidence() const {
-    const float base = cfg_.use_secondary_sensor ? 1.0f : 0.65f;
+    float base = cfg_.use_secondary_sensor ? 1.0f : 0.65f;
+    if (cfg_.use_pir_sensor && !session_pir_confirmed_) {
+      base *= 0.85f;
+    }
     const float ratio = (total_samples_ > 0)
                             ? static_cast<float>(valid_samples_) / static_cast<float>(total_samples_)
                             : 1.0f;
