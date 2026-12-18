@@ -20,12 +20,9 @@ namespace config {
 constexpr uint8_t PIN_TRIG = 5;
 constexpr uint8_t PIN_ECHO = 18;
 constexpr uint8_t PIN_BUTTON = 4;
-constexpr uint8_t PIN_PIR = 19;
 
 // Sensor and filtering settings
 constexpr bool USE_SECONDARY_SENSOR = true;
-constexpr bool USE_PIR_SENSOR = true;
-constexpr bool REQUIRE_PIR_ON_ENTRY = true;
 constexpr float OCCUPIED_CM = 40.0f;
 constexpr size_t MEDIAN_WINDOW = 5;
 constexpr size_t MAX_CONSECUTIVE_TIMEOUTS = 5;
@@ -38,13 +35,11 @@ constexpr bool IS_DEMO_MODE = true;
 constexpr uint32_t DEBOUNCE_IN_MS = 1000;
 constexpr uint32_t DEBOUNCE_OUT_MS = 1000;
 constexpr uint32_t MIN_SESSION_MS = 3000;
-constexpr uint32_t PIR_ENTRY_WINDOW_MS = 30000;
 #else
 constexpr bool IS_DEMO_MODE = false;
 constexpr uint32_t DEBOUNCE_IN_MS = 3000;
 constexpr uint32_t DEBOUNCE_OUT_MS = 5000;
 constexpr uint32_t MIN_SESSION_MS = 20000;
-constexpr uint32_t PIR_ENTRY_WINDOW_MS = 120000;
 #endif
 constexpr uint32_t MAX_SESSION_MS = 3600000;  // 60 minutes
 
